@@ -1,0 +1,9 @@
+# Eerste Compose-versie voor de CS3 Flask-frontend.
+# De API en collector voeg ik later toe voor test T05.
+services:
+  frontend:
+    build: .
+    image: knowledgehub-dashboard:cs3
+    ports:
+      - "127.0.0.1:5001:5001"
+    restart: unless-stopped
