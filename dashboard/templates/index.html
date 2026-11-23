@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -5,22 +6,70 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Knowledge Hub Monitoring</title>
     <style>
-        body { font-family: Arial, sans-serif; margin: 40px; background: #f4f5f7; color: #222; }
-        main { max-width: 750px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; }
-        h1 { margin-top: 0; }
-        .note { padding: 14px; background: #f5f5f5; border-left: 4px solid #ec8a31; }
-        a { color: #225da8; }
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f5f7;
+            color: #222;
+            margin: 40px;
+        }
+
+        main {
+            max-width: 800px;
+            margin: auto;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+        }
+
+        .value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #ec8a31;
+        }
+
+        .timestamp {
+            font-size: 13px;
+            color: #666;
+        }
     </style>
 </head>
 <body>
     <main>
         <h1>Knowledge Hub Monitoring</h1>
-        <p>CS3 monitoring dashboard</p>
+        <p>CS3 Monitoring Dashboard</p>
 
-        <h2>System metrics</h2>
-        <div class="note">No measurements available yet. We will connect the monitoring data in the next step.</div>
+        <h2>System Metrics</h2>
 
-        <p>App status: <a href="/health">Check health</a></p>
+        {% if measurements %}
+            {% for item in measurements %}
+                <div class="card">
+                    <h3>{{ item.metric | upper }}</h3>
+
+                    <div class="value">
+                        {{ item.value }}{{ item.unit }}
+                    </div>
+
+                    <p>Host: {{ item.hostname }}</p>
+
+                    <p class="timestamp">
+                        Last updated: {{ item.timestamp }}
+                    </p>
+                </div>
+            {% endfor %}
+        {% else %}
+            <div class="card">
+                No monitoring data available yet.
+            </div>
+        {% endif %}
+
+        <p>
+            App status:
+            <a href="/health">Check health</a>
+        </p>
     </main>
 </body>
 </html>
