@@ -5,5 +5,7 @@ services:
     build: .
     image: knowledgehub-dashboard:cs3
     ports:
-      - "127.0.0.1:5001:5001"
+      - "10.10.60.20:5001:5001"
+    volumes:
+      - ./monitoring.db:/data/monitoring.db:ro
     restart: unless-stopped

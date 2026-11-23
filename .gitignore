@@ -6,3 +6,4 @@ api/.venv/
 api/.env
 api/flask.log
 *.swp
+.venv/
