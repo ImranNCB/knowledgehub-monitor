@@ -1,45 +1,35 @@
 
-import sqlite3
+import json
+import os
+from urllib.error import URLError
+from urllib.request import urlopen
+
 from flask import Flask, jsonify, render_template
 
 app = Flask(__name__)
 
-DB_PATH = "/data/monitoring.db"
+API_URL = os.getenv(
+    "MONITOR_API_URL",
+    "http://api:5000/api/v1/measurements/latest"
+)
 
 
 def get_measurements():
     try:
-        connection = sqlite3.connect(
-            f"file:{DB_PATH}?mode=ro",
-            uri=True
-        )
-        connection.row_factory = sqlite3.Row
+        with urlopen(API_URL, timeout=5) as response:
+            data = json.load(response)
 
-        try:
-            rows = connection.execute("""
-                SELECT timestamp, hostname, metric, value, unit
-                FROM measurements
-                WHERE id IN (
-                    SELECT MAX(id)
-                    FROM measurements
-                    GROUP BY metric
-                )
-                ORDER BY metric
-            """).fetchall()
+        measurements = data.get("measurements", [])
+        return measurements if isinstance(measurements, list) else []
 
-            return [dict(row) for row in rows]
-        finally:
-            connection.close()
-
-    except sqlite3.Error:
-        app.logger.exception("Could not read monitoring data")
+    except (URLError, OSError, ValueError, AttributeError):
+        app.logger.exception("Could not retrieve API measurements")
         return []
 
 
 @app.route("/")
 def home():
     measurements = get_measurements()
-
     return render_template(
         "index.html",
         measurements=measurements
