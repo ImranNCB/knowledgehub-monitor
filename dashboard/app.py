@@ -14,13 +14,33 @@ API_URL = os.getenv(
 )
 
 
+
 def get_measurements():
     try:
-        with urlopen(API_URL, timeout=5) as response:
+        headers = {}
+        api_key = os.getenv("MONITOR_API_KEY")
+
+        if api_key:
+            headers["X-API-Key"] = api_key
+
+        from urllib.request import Request
+
+        req = Request(API_URL, headers=headers)
+
+        with urlopen(req, timeout=5) as response:
             data = json.load(response)
 
-        measurements = data.get("measurements", [])
-        return measurements if isinstance(measurements, list) else []
+        measurements = data.get("measurements")
+
+        if isinstance(measurements, list):
+            return measurements
+
+        measurement = data.get("measurement")
+
+        if isinstance(measurement, dict):
+            return [measurement]
+
+        return []
 
     except (URLError, OSError, ValueError, AttributeError):
         app.logger.exception("Could not retrieve API measurements")
