@@ -22,3 +22,13 @@ services:
     volumes:
       - ./monitoring.db:/data/monitoring.db
     restart: unless-stopped
+  api:
+    build:
+      context: .
+      dockerfile: local_api/Dockerfile
+    image: knowledgehub-local-api:cs3
+    environment:
+      MONITOR_DB_PATH: /data/monitoring.db
+    volumes:
+      - ./monitoring.db:/data/monitoring.db:ro
+    restart: unless-stopped
