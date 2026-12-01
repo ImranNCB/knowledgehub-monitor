@@ -1,3 +1,4 @@
+
 name: CS3 - Docker CI
 
 on:
@@ -15,7 +16,9 @@ permissions:
 
 jobs:
   docker-validate-and-test:
+    name: Validate, build, test and push Docker images
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,15 +31,22 @@ jobs:
 
       - name: Smoke-test dashboard HTTP health endpoint
         run: |
-          docker run --detach --name cs3-dashboard-ci --publish 127.0.0.1:5001:5001 knowledgehub-dashboard:cs3
+          docker run --detach \
+            --name cs3-dashboard-ci \
+            --publish 127.0.0.1:5001:5001 \
+            knowledgehub-dashboard:cs3
+
           healthy=false
+
           for i in $(seq 1 20); do
-            if curl --silent --show-error --fail http://127.0.0.1:5001/health; then
+            if curl --silent --show-error --fail \
+              http://127.0.0.1:5001/health; then
               healthy=true
               break
             fi
             sleep 2
           done
+
           if [ "$healthy" != true ]; then
             docker logs cs3-dashboard-ci
             exit 1
@@ -45,9 +55,9 @@ jobs:
       - name: Show dashboard container logs if CI fails
         if: failure()
         run: docker logs cs3-dashboard-ci || true
-      
+
       - name: Login to Azure using OIDC
-        if: github.ref == 'refs/heads/feature/cs3-containerization' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/feature/cs3-containerization' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
@@ -55,14 +65,21 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Verify Azure login and ACR access
-        if: github.ref == 'refs/heads/feature/cs3-containerization' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/feature/cs3-containerization' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
-          az account show --query "{Subscription:name,Id:id}" -o table
-          az acr show --name acrkhcs3wmtew3k4vycdw --query "{Name:name,LoginServer:loginServer}" -o table
-      
+          az account show \
+            --query "{Subscription:name,Id:id}" -o table
+
+          az acr show \
+            --name acrkhcs3wmtew3k4vycdw \
+            --query "{Name:name,LoginServer:loginServer}" \
+            -o table
+
       - name: Push Docker images to Azure Container Registry
-        if: github.ref == 'refs/heads/feature/cs3-containerization' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/feature/cs3-containerization' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
+          set -euo pipefail
+
           ACR_NAME="acrkhcs3wmtew3k4vycdw"
           ACR_SERVER="${ACR_NAME}.azurecr.io"
           IMAGE_TAG="${GITHUB_SHA}"
@@ -81,3 +98,93 @@ jobs:
           docker push "$ACR_SERVER/knowledgehub-dashboard:$IMAGE_TAG"
           docker push "$ACR_SERVER/knowledgehub-local-api:$IMAGE_TAG"
           docker push "$ACR_SERVER/knowledgehub-collector:$IMAGE_TAG"
+
+  deploy-to-aca:
+    name: Deploy tested dashboard to ACA
+    needs: docker-validate-and-test
+
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/cs3-containerization'
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Login to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify tested image exists in ACR
+        run: |
+          set -euo pipefail
+
+          az acr repository show-tags \
+            --name acrkhcs3wmtew3k4vycdw \
+            --repository knowledgehub-dashboard \
+            -o tsv | grep -Fx "$GITHUB_SHA"
+
+      - name: Record previous working image
+        run: |
+          set -euo pipefail
+
+          PREVIOUS=$(az containerapp show \
+            --name ca-kh-dashboard-cs3-ch \
+            --resource-group rg-kh-app \
+            --query "properties.template.containers[0].image" \
+            -o tsv)
+
+          if [ -z "$PREVIOUS" ]; then
+            echo "Could not determine previous image"
+            exit 1
+          fi
+
+          echo "Previous image: $PREVIOUS"
+          echo "PREVIOUS_IMAGE=$PREVIOUS" >> "$GITHUB_ENV"
+
+      - name: Deploy image to Azure Container Apps
+        run: |
+          set -euo pipefail
+
+          IMAGE="acrkhcs3wmtew3k4vycdw.azurecr.io/knowledgehub-dashboard:${GITHUB_SHA}"
+
+          az containerapp update \
+            --name ca-kh-dashboard-cs3-ch \
+            --resource-group rg-kh-app \
+            --image "$IMAGE" \
+            --output none
+
+          echo "EXPECTED_IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Verify ACA revision
+        run: |
+          set -euo pipefail
+
+          for i in $(seq 1 30); do
+
+            REVISION=$(az containerapp revision list \
+              --name ca-kh-dashboard-cs3-ch \
+              --resource-group rg-kh-app \
+              --query "[?properties.active==\`true\` && properties.healthState=='Healthy' && properties.template.containers[0].image=='${EXPECTED_IMAGE}'].name | [0]" \
+              -o tsv)
+
+            if [ -n "$REVISION" ]; then
+              echo "Healthy active revision: $REVISION"
+              echo "Deployed image: $EXPECTED_IMAGE"
+              exit 0
+            fi
+
+            echo "Waiting for healthy ACA revision..."
+            sleep 10
+          done
+
+          echo "Deployment verification failed"
+
+          az containerapp revision list \
+            --name ca-kh-dashboard-cs3-ch \
+            --resource-group rg-kh-app \
+            -o table
+
+          echo "Previous working image: $PREVIOUS_IMAGE"
+
+          exit 1
