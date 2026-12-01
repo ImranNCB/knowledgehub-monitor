@@ -59,3 +59,25 @@ jobs:
         run: |
           az account show --query "{Subscription:name,Id:id}" -o table
           az acr show --name acrkhcs3wmtew3k4vycdw --query "{Name:name,LoginServer:loginServer}" -o table
+      
+      - name: Push Docker images to Azure Container Registry
+        if: github.ref == 'refs/heads/feature/cs3-containerization' && github.event_name == 'push'
+        run: |
+          ACR_NAME="acrkhcs3wmtew3k4vycdw"
+          ACR_SERVER="${ACR_NAME}.azurecr.io"
+          IMAGE_TAG="${GITHUB_SHA}"
+
+          az acr login --name "$ACR_NAME"
+
+          docker tag knowledgehub-dashboard:cs3 \
+            "$ACR_SERVER/knowledgehub-dashboard:$IMAGE_TAG"
+
+          docker tag knowledgehub-local-api:cs3 \
+            "$ACR_SERVER/knowledgehub-local-api:$IMAGE_TAG"
+
+          docker tag knowledgehub-collector:cs3 \
+            "$ACR_SERVER/knowledgehub-collector:$IMAGE_TAG"
+
+          docker push "$ACR_SERVER/knowledgehub-dashboard:$IMAGE_TAG"
+          docker push "$ACR_SERVER/knowledgehub-local-api:$IMAGE_TAG"
+          docker push "$ACR_SERVER/knowledgehub-collector:$IMAGE_TAG"
