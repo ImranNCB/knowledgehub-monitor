@@ -1,0 +1,46 @@
+name: CS3 - Docker CI
+
+on:
+  push:
+    branches:
+      - feature/cs3-containerization
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker-validate-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
+
+      - name: Build frontend, API and collector Docker images
+        run: docker compose build
+
+      - name: Smoke-test dashboard HTTP health endpoint
+        run: |
+          docker run --detach --name cs3-dashboard-ci --publish 127.0.0.1:5001:5001 knowledgehub-dashboard:cs3
+          healthy=false
+          for i in $(seq 1 20); do
+            if curl --silent --show-error --fail http://127.0.0.1:5001/health; then
+              healthy=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$healthy" != true ]; then
+            docker logs cs3-dashboard-ci
+            exit 1
+          fi
+
+      - name: Show dashboard container logs if CI fails
+        if: failure()
+        run: docker logs cs3-dashboard-ci || true
