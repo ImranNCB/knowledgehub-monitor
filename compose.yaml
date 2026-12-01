@@ -1,5 +1,5 @@
-# Eerste Compose-versie voor de CS3 Flask-frontend.
-# De API en collector voeg ik later toe voor test T05.
+# CS3 local integration, stage 2: frontend + periodic local collector.
+# API will be added next. This is NOT a complete T05 acceptance test.
 services:
   frontend:
     build: .
@@ -8,4 +8,17 @@ services:
       - "10.10.60.20:5001:5001"
     volumes:
       - ./monitoring.db:/data/monitoring.db:ro
+    restart: unless-stopped
+
+  collector:
+    build:
+      context: .
+      dockerfile: collector/Dockerfile
+    image: knowledgehub-collector:cs3
+    environment:
+      MONITOR_DB_PATH: /data/monitoring.db
+      MONITOR_HOSTNAME: COLLECTOR01
+      COLLECT_INTERVAL_SECONDS: "60"
+    volumes:
+      - ./monitoring.db:/data/monitoring.db
     restart: unless-stopped
