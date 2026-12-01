@@ -1,13 +1,9 @@
-# CS3 local integration, stage 2: frontend + periodic local collector.
-# API will be added next. This is NOT a complete T05 acceptance test.
 services:
   frontend:
     build: .
     image: knowledgehub-dashboard:cs3
     ports:
       - "10.10.60.20:5001:5001"
-    volumes:
-      - ./monitoring.db:/data/monitoring.db:ro
     restart: unless-stopped
 
   collector:
