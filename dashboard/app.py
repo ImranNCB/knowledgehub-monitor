@@ -131,6 +131,8 @@ def auth_callback():
     claims = result.get("id_token_claims")
 
     if not claims:
+        app.logger.error("MSAL error: %s", result.get("error"))
+        app.logger.error("MSAL codes: %s", result.get("error_codes"))
         return "Microsoft login failed", 401
 
     if claims.get("tid") != TENANT_ID:
