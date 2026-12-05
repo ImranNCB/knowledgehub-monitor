@@ -7,3 +7,14 @@ api/.env
 api/flask.log
 *.swp
 .venv/
+.env
+.env.*
+!.env.example
+
+# Generated Azure ARM templates
+/infra/app.json
+/infra/main.json
+
+# Local Azure deployment metadata
+/github-oidc.json
+/aca-previous-image.txt
